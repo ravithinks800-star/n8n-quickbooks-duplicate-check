@@ -1,0 +1,237 @@
+{
+  "name": "Duplicate check practice (no login)",
+  "nodes": [
+    {
+      "id": "practiceRunte00",
+      "name": "Run test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "practiceApprov2200",
+      "name": "Approved invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: {\n  vendor: 'Hicks Hardware',\n  vendor_id: '58',\n  invoice_number: '1042',\n  total: 198.00\n} }];"
+      }
+    },
+    {
+      "id": "practiceFindb4400",
+      "name": "Find bills (pretend QuickBooks)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// CHANGE THIS: 1 misses the duplicate, 100 catches it\nconst limit = 1;\n\n// Pretend QuickBooks: 6 made-up bills. Two share the number 1042.\nconst books = [\n  { Id: '140', DocNumber: '1039',   VendorRef: { value: '63', name: 'Lakeview Paper' },        TotalAmt: 64.20 },\n  { Id: '141', DocNumber: '1042',   VendorRef: { value: '61', name: \"Bob's Office Supplies\" }, TotalAmt: 86.50 },\n  { Id: '142', DocNumber: 'HH-977', VendorRef: { value: '58', name: 'Hicks Hardware' },        TotalAmt: 120.00 },\n  { Id: '143', DocNumber: '1042',   VendorRef: { value: '58', name: 'Hicks Hardware' },        TotalAmt: 198.00 },\n  { Id: '144', DocNumber: 'BOS-12', VendorRef: { value: '61', name: \"Bob's Office Supplies\" }, TotalAmt: 45.00 },\n  { Id: '145', DocNumber: '1044',   VendorRef: { value: '63', name: 'Lakeview Paper' },        TotalAmt: 73.10 },\n];\n\nconst wanted = $('Approved invoice').first().json.invoice_number;\nconst found = books.filter(b => b.DocNumber === wanted).slice(0, limit);\n\nreturn found.length ? found.map(json => ({ json })) : [{ json: {} }];"
+      }
+    },
+    {
+      "id": "practiceCompar6600",
+      "name": "Compare vendor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const invoice = $('Approved invoice').first().json;\n\n// every bill QuickBooks sent back\nconst bills = $input.all()\n  .map(i => i.json)\n  .filter(b => b?.Id);\n\n// same number AND same vendor = duplicate\nconst match = bills.find(b =>\n  String(b.VendorRef?.value) === String(invoice.vendor_id));\n\nreturn [{ json: {\n  invoice_number: invoice.invoice_number,\n  vendor: invoice.vendor,\n  bills_checked: bills.length,\n  first_vendor_seen: bills[0]?.VendorRef?.name ?? 'none',\n  duplicate: Boolean(match),\n  existing_bill: match?.Id ?? ''\n} }];"
+      }
+    },
+    {
+      "id": "practiceAlread8800",
+      "name": "Already in QuickBooks?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "practiceDuplic1140-120",
+      "name": "Duplicate: stop",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        -120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a",
+              "name": "status",
+              "value": "Duplicate",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "practiceNewbi1140120",
+      "name": "New bill: post it",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a",
+              "name": "status",
+              "value": "Would be posted as new",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "note1",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ],
+      "parameters": {
+        "content": "## Try the bug yourself\nNo login needed. The bills are made up.\n\n1. Click **Execute workflow**. The bill goes to **New bill: post it**, even though it is already in the books.\n2. Open **Find bills (pretend QuickBooks)** and change `const limit = 1` to `100`.\n3. Run it again. It goes to **Duplicate: stop**.",
+        "width": 520,
+        "height": 300,
+        "color": 4
+      }
+    },
+    {
+      "id": "note2",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        300
+      ],
+      "parameters": {
+        "content": "**Nothing is posted anywhere.** The two last nodes only write a status, so this is safe to run.",
+        "width": 460,
+        "height": 150,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Run test": {
+      "main": [
+        [
+          {
+            "node": "Approved invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved invoice": {
+      "main": [
+        [
+          {
+            "node": "Find bills (pretend QuickBooks)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find bills (pretend QuickBooks)": {
+      "main": [
+        [
+          {
+            "node": "Compare vendor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare vendor": {
+      "main": [
+        [
+          {
+            "node": "Already in QuickBooks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already in QuickBooks?": {
+      "main": [
+        [
+          {
+            "node": "Duplicate: stop",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "New bill: post it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
